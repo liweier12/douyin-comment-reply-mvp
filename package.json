@@ -1,0 +1,29 @@
+{
+  "name": "douyin-comment-reply-mvp",
+  "version": "0.1.0",
+  "description": "A minimal local Playwright helper for semi-automatic Douyin creator comment replies.",
+  "type": "commonjs",
+  "private": true,
+  "main": "src/cli.js",
+  "scripts": {
+    "login": "node scripts/login.js",
+    "export": "node scripts/export-comments.js",
+    "dry-run": "node scripts/dry-run-replies.js",
+    "send": "node scripts/send-replies.js",
+    "check": "node scripts/check.js"
+  },
+  "keywords": [
+    "douyin",
+    "playwright",
+    "comments",
+    "reply"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "^1.56.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

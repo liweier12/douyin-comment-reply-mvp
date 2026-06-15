@@ -1,0 +1,14 @@
+node_modules/
+.npm-cache/
+
+# Real browser login state contains cookies and tokens.
+browser-state/*
+!browser-state/.gitkeep
+
+# Real comment/reply data may contain private user data.
+comments-output/*
+!comments-output/.gitkeep
+!comments-output/auto-reply-plan.example.json
+
+*.log
+.DS_Store

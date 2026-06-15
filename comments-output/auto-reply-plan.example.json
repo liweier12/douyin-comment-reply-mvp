@@ -1,0 +1,12 @@
+[
+  {
+    "commentId": "comment-example-1",
+    "matchText": "这个视频很有用",
+    "replyText": "谢谢支持，我会继续更新相关内容。"
+  },
+  {
+    "commentId": "",
+    "matchText": "怎么操作",
+    "replyText": "可以先看视频里的步骤，后面我也会整理更详细的说明。"
+  }
+]
