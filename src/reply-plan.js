@@ -20,7 +20,9 @@ function validateReplyPlanItem(item, index) {
   }
 
   const commentId = stringOrEmpty(item.commentId);
+  const author = stringOrEmpty(item.author);
   const matchText = stringOrEmpty(item.matchText);
+  const createdAtText = stringOrEmpty(item.createdAtText);
   const replyText = stringOrEmpty(item.replyText);
 
   if (!commentId && !matchText) {
@@ -33,7 +35,9 @@ function validateReplyPlanItem(item, index) {
 
   return {
     commentId,
+    author,
     matchText,
+    createdAtText,
     replyText
   };
 }

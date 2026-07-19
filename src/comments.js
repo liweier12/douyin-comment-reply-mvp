@@ -47,6 +47,35 @@ async function findVideoByKeyword(page, keyword) {
   throw new Error(`Could not find a visible video matching keyword: ${keyword}`);
 }
 
+async function openCommentManagerForVideo(page, keyword) {
+  logger.info(`Opening comment manager for video: ${keyword}`);
+  await page.goto(config.commentManagerUrl, { waitUntil: 'domcontentloaded' });
+  await wait(config.navigationWaitMs);
+
+  const picker = page.getByText('选择作品', { exact: true });
+  await picker.click();
+
+  const panel = page.locator(selectors.workPickerPanel[0]);
+  await panel.waitFor({ state: 'visible', timeout: 10000 });
+
+  for (let round = 0; round <= config.workPickerMaxScrolls; round += 1) {
+    const candidate = panel.getByText(keyword, { exact: false }).first();
+    if (await candidate.count()) {
+      await candidate.click();
+      await wait(config.navigationWaitMs);
+      logger.info('Opened the matching video in comment manager.');
+      return;
+    }
+
+    await panel.evaluate((element) => {
+      element.scrollTop = Math.min(element.scrollTop + 700, element.scrollHeight);
+    });
+    await wait(1000);
+  }
+
+  throw new Error(`Could not find video in comment manager: ${keyword}`);
+}
+
 async function openComments(page) {
   const entry = await firstVisible(page, selectors.commentEntry, { timeout: 5000 });
   if (!entry) {
@@ -64,7 +93,8 @@ async function collectCommentFromItem(item, videoTitle, index) {
     return null;
   }
 
-  const hasReplyHint = selectors.repliedHints.some((hint) => fullText.includes(hint));
+  const hasReplyHint = selectors.repliedHints.some((hint) => fullText.includes(hint))
+    || /\u67e5\u770b\d+\u6761\u56de\u590d/.test(fullText);
   if (hasReplyHint) {
     return null;
   }
@@ -73,9 +103,13 @@ async function collectCommentFromItem(item, videoTitle, index) {
   const text = await readFirstInnerText(item, selectors.textInComment);
   const createdAtText = await readFirstInnerText(item, selectors.timeInComment);
   const contentText = text || fullText;
+  if (!author || !text) {
+    return null;
+  }
+
   const commentId = await item.getAttribute('data-id')
     || await item.getAttribute('data-comment-id')
-    || stableCommentId(videoTitle, author, contentText, index);
+    || stableCommentId(videoTitle, author, contentText, createdAtText || index);
 
   return {
     commentId,
@@ -121,11 +155,7 @@ async function exportUnrepliedComments({ keyword, maxComments = config.defaultMa
   const { browser, page } = await createBrowserSession();
 
   try {
-    await page.goto(config.creatorCenterUrl, { waitUntil: 'domcontentloaded' });
-    await wait(config.navigationWaitMs);
-
-    await findVideoByKeyword(page, keyword);
-    await openComments(page);
+    await openCommentManagerForVideo(page, keyword);
 
     const videoTitle = keyword;
     const comments = [];
@@ -133,7 +163,10 @@ async function exportUnrepliedComments({ keyword, maxComments = config.defaultMa
     let stableRounds = 0;
 
     while (comments.length < maxComments && stableRounds < 3) {
-      const itemLocator = page.locator(selectors.commentItems.join(','));
+      let itemLocator = page.locator(selectors.commentItems[0]);
+      if (await itemLocator.count() === 0) {
+        itemLocator = page.locator(selectors.commentItems.slice(1).join(','));
+      }
       const count = await itemLocator.count();
       const before = comments.length;
 
@@ -164,5 +197,6 @@ async function exportUnrepliedComments({ keyword, maxComments = config.defaultMa
 module.exports = {
   exportUnrepliedComments,
   findVideoByKeyword,
-  openComments
+  openComments,
+  openCommentManagerForVideo
 };

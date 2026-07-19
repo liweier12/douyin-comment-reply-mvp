@@ -10,6 +10,8 @@
     "export": "node scripts/export-comments.js",
     "dry-run": "node scripts/dry-run-replies.js",
     "send": "node scripts/send-replies.js",
+    "publish-guide": "node scripts/publish-guide-comment.js",
+    "monitor-latest": "node scripts/monitor-latest-comments.js",
     "check": "node scripts/check.js"
   },
   "keywords": [

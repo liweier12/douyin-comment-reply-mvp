@@ -1,6 +1,6 @@
 const config = require('./config');
 const { createBrowserSession } = require('./browser');
-const { findVideoByKeyword, openComments } = require('./comments');
+const { openCommentManagerForVideo } = require('./comments');
 const { selectors } = require('./selectors');
 const { loadReplyPlan } = require('./reply-plan');
 const { readJson, exists } = require('./utils/fs');
@@ -24,8 +24,10 @@ function matchPlanToComments(plan, comments) {
   return plan.map((reply) => {
     const comment = comments.find((item) => {
       const idMatches = reply.commentId && item.commentId === reply.commentId;
+      const authorMatches = !reply.author || item.author === reply.author;
+      const timeMatches = !reply.createdAtText || item.createdAtText === reply.createdAtText;
       const textMatches = reply.matchText && typeof item.text === 'string' && item.text.includes(reply.matchText);
-      return idMatches || textMatches;
+      return idMatches || (authorMatches && timeMatches && textMatches);
     });
 
     return {
@@ -52,6 +54,12 @@ async function runReplies({ confirm = false } = {}) {
     return { sent: 0, planned: jobs.length };
   }
 
+  if (jobs.length > config.maxRepliesPerRun) {
+    throw new Error(
+      `Safety limit exceeded: ${jobs.length} replies planned, maximum is ${config.maxRepliesPerRun}.`
+    );
+  }
+
   logger.warn('Confirm mode enabled. The script will attempt real replies.');
   const { browser, page } = await createBrowserSession();
   let sent = 0;
@@ -69,15 +77,17 @@ async function runReplies({ confirm = false } = {}) {
     const jobsByVideo = groupJobsByVideo(matchedJobs);
 
     for (const [videoTitle, videoJobs] of jobsByVideo.entries()) {
-      await page.goto(config.creatorCenterUrl, { waitUntil: 'domcontentloaded' });
-      await findVideoByKeyword(page, videoTitle);
-      await openComments(page);
+      await openCommentManagerForVideo(page, videoTitle);
 
-      for (const job of videoJobs) {
+      for (const [jobIndex, job] of videoJobs.entries()) {
+        await assertNoRiskSignal(page);
         const ok = await sendSingleReply(page, job);
         if (ok) {
           sent += 1;
-          await randomWait(config.sendDelayRangeMs[0], config.sendDelayRangeMs[1]);
+          await assertNoRiskSignal(page);
+          if (jobIndex < videoJobs.length - 1) {
+            await randomWait(config.sendDelayRangeMs[0], config.sendDelayRangeMs[1]);
+          }
         }
       }
     }
@@ -87,6 +97,14 @@ async function runReplies({ confirm = false } = {}) {
 
   logger.info(`Finished send run. Sent ${sent}/${jobs.length} planned replies.`);
   return { sent, planned: jobs.length };
+}
+
+async function assertNoRiskSignal(page) {
+  const bodyText = await page.locator('body').innerText().catch(() => '');
+  const signal = config.riskSignals.find((item) => bodyText.includes(item));
+  if (signal) {
+    throw new Error(`Stopped by safety signal detected on page: ${signal}`);
+  }
 }
 
 function groupJobsByVideo(jobs) {
@@ -112,15 +130,12 @@ async function sendSingleReply(page, job) {
   const commentText = job.comment.text;
   logger.send(`Looking for comment ${job.comment.commentId}: ${commentText}`);
 
-  const comment = page.locator(`text=${JSON.stringify(commentText)}`).first();
-  try {
-    await comment.waitFor({ state: 'visible', timeout: 8000 });
-  } catch (error) {
-    logger.warn(`Could not find comment text on current page: ${commentText}`);
+  const commentContainer = await findCommentContainer(page, job.comment);
+  if (!commentContainer) {
+    logger.warn(`Could not find comment from ${job.comment.author}: ${commentText}`);
     return false;
   }
 
-  const commentContainer = page.locator(selectors.commentItems.join(','), { hasText: commentText }).first();
   const replyButton = await firstAvailable(commentContainer, selectors.replyButton);
   if (!replyButton) {
     logger.warn(`Could not find reply button for comment: ${commentText}`);
@@ -129,7 +144,7 @@ async function sendSingleReply(page, job) {
 
   await replyButton.click();
 
-  const editor = await firstAvailable(page, selectors.replyEditor);
+  const editor = await firstAvailable(commentContainer, selectors.replyEditor);
   if (!editor) {
     logger.warn('Could not find reply editor after clicking reply.');
     return false;
@@ -140,7 +155,7 @@ async function sendSingleReply(page, job) {
     await page.keyboard.type(job.replyText, { delay: 40 });
   });
 
-  const sendButton = await firstAvailable(page, selectors.sendButton);
+  const sendButton = await firstAvailable(commentContainer, selectors.sendButton);
   if (!sendButton) {
     logger.warn('Could not find send button after filling reply.');
     return false;
@@ -149,6 +164,31 @@ async function sendSingleReply(page, job) {
   await sendButton.click();
   logger.send(`Sent reply to ${job.comment.commentId}`);
   return true;
+}
+
+async function findCommentContainer(page, comment) {
+  for (let round = 0; round < 12; round += 1) {
+    let locator = page.locator('.container-sXKyMs')
+      .filter({ has: page.getByText(comment.author, { exact: true }) })
+      .filter({ has: page.getByText(comment.text, { exact: true }) });
+
+    if (comment.createdAtText) {
+      locator = locator.filter({
+        has: page.getByText(comment.createdAtText, { exact: true })
+      });
+    }
+
+    const candidate = locator.first();
+    if (await candidate.count()) {
+      await candidate.scrollIntoViewIfNeeded();
+      return candidate;
+    }
+
+    await page.mouse.wheel(0, 800);
+    await randomWait(700, 1200);
+  }
+
+  return null;
 }
 
 async function firstAvailable(scope, selectorList) {

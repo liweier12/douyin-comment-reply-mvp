@@ -4,6 +4,12 @@ const selectors = {
     'input[placeholder*="作品"]',
     'input[type="search"]'
   ],
+  workPicker: [
+    'text="选择作品"'
+  ],
+  workPickerPanel: [
+    '.douyin-creator-interactive-sidesheet-body'
+  ],
   videoTitleCandidates: [
     'text={keyword}',
     '[class*="title"]:has-text("{keyword}")',
@@ -15,21 +21,25 @@ const selectors = {
     '[role="button"]:has-text("评论")'
   ],
   commentItems: [
+    '.container-sXKyMs',
     '[class*="comment"]',
     '[data-e2e*="comment"]',
     '[class*="Comment"]'
   ],
   authorInComment: [
+    '[class^="username-"]',
     '[class*="author"]',
     '[class*="nickname"]',
     '[class*="name"]'
   ],
   textInComment: [
+    '[class^="comment-content-text-"]',
     '[class*="content"]',
     '[class*="text"]',
     '[class*="comment"]'
   ],
   timeInComment: [
+    '[class^="time-"]',
     'time',
     '[class*="time"]',
     '[class*="date"]'
@@ -45,6 +55,7 @@ const selectors = {
     'text="回复"'
   ],
   replyEditor: [
+    '[contenteditable="true"][placeholder^="回复 "]',
     'textarea',
     '[contenteditable="true"]',
     'div[role="textbox"]'
@@ -52,7 +63,8 @@ const selectors = {
   sendButton: [
     'button:has-text("发送")',
     'button:has-text("回复")',
-    '[role="button"]:has-text("发送")'
+    '[role="button"]:has-text("发送")',
+    'text="发送"'
   ]
 };
 
